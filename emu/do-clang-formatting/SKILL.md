@@ -1,17 +1,37 @@
 ---
 name: do-clang-formatting
 description: >-
-  Apply clang-format 18.1.8 to the Emu C++ codebase using the team's Sherwood/Debraj
-  workflow: verify the formatter version, check merge state, format Source and
-  unit_test with -style=file, and report diffs without committing. Use when the
-  user asks to clang-format Emu, reformat the branch, run do-clang-formatting,
-  or apply the team's clang-format workflow before merge/PR.
+  Apply clang-format 21.1.8 to the Emu C++ codebase so local formatting matches
+  the GitHub Actions clang-format check on ubuntu-latest (Ubuntu 26.04). Verify
+  the formatter version, check merge state, format Source and unit_test with
+  -style=file, and report diffs without committing. Use when the user asks to
+  clang-format Emu, reformat the branch, run do-clang-formatting, fix a
+  clang-format CI failure, or apply the clang-format workflow before merge/PR.
 ---
 
 # Do Clang-Formatting (Emu)
 
-Use this skill to apply `clang-format` consistently on the Emu branch, following
-the team convention from Sherwood and Debraj.
+Use this skill to apply `clang-format` on the Emu branch so the result matches
+the GitHub Actions check in `.github/workflows/clang-format.yml`.
+
+## Why the version is 21.1.8
+
+The workflow runs whatever `clang-format` is on the runner, then fails the job
+if `git diff --exit-code` is not empty. `ubuntu-latest` is Ubuntu 26.04. That
+image installs clang-format 20.1.8, **21.1.8 (default)**, and 22.1.2. The plain
+`clang-format` command is 21.1.8.
+
+Do **not** use 18.1.8. That was the old local pin. It formats two lambdas
+differently from 21.1.8, and the CI check then fails with a whitespace-only diff:
+
+* `Source/FlavoredNeutrinoContainerInit.cpp` — the `ParallelFor` lambda in
+  `InitParticles` is broken and its body is indented one level deeper.
+* `Source/DataReducer.cpp` — wrapped lambda trailing return types (`-> GpuTuple<...>`)
+  are indented four more spaces.
+
+Those are the only files that differ between 18.1.8 and 21.1.8 on this tree.
+21.1.8 reproduces the CI blobs exactly. 18.1.3 (this host's `/usr/bin/clang-format`)
+matches 18.1.8, not CI.
 
 ## Team convention
 
@@ -21,12 +41,12 @@ When merging with `development`:
    reformatted/whitespace-only diffs.
 2. Reformat everything with clang-format **after** the merge content is correct.
 
-Required formatter version: **exactly 18.1.8**.
+Required formatter version: **exactly 21.1.8**.
 
 Do **not** hand-format files. Only use the exact `find` + `clang-format`
-invocation below so results match the rest of the team.
+invocation below so results match CI.
 
-Do **not** commit automatically. Leave formatting changes unstaged/unstaged for
+Do **not** commit automatically. Leave formatting changes unstaged for
 the user to review and commit.
 
 Do **not** create summary/log/markdown report files. Report everything in the
@@ -45,7 +65,7 @@ Confirm with `pwd` before formatting. The repo must contain `.clang-format`
 
 ## Step 1 — Verify environment
 
-Check that `clang-format` is installed and is **exactly 18.1.8**:
+Check that `clang-format` is installed and is **exactly 21.1.8**:
 
 ```bash
 which clang-format
@@ -55,23 +75,26 @@ ls -la .clang-format
 
 ### If missing or wrong version (Linux)
 
-Prefer the project Python virtualenv (e.g. `cass_ve1`) rather than replacing
-the system Ubuntu package:
+Prefer the project Python virtualenv (`cass_ve1`) rather than replacing
+the system Ubuntu package. `pip install` replaces the venv's previous
+clang-format (often 18.1.8). That replacement is required.
 
 ```bash
 source /home/erick/software/python_virtual_enviroments/cass_ve1/bin/activate
-pip install clang-format==18.1.8
+pip install clang-format==21.1.8
 hash -r
 export PATH="$VIRTUAL_ENV/bin:$PATH"
 which clang-format
-clang-format --version   # must print 18.1.8
+clang-format --version   # must print 21.1.8
 ```
 
 On Linux, `brew uninstall clang-format` is **not** needed. Ensure the venv
-binary is ahead of `/usr/bin/clang-format` on `PATH`.
+binary is ahead of `/usr/bin/clang-format` on `PATH`. `/usr/bin/clang-format`
+on this host is Ubuntu 18.1.3 and must not be used.
 
 If the version is still wrong after install attempts, **stop** and tell the
-user what is installed and what to fix. Do not format with a non-18.1.8 binary.
+user what is installed and what to fix. Do not format with a binary that is
+not 21.1.8.
 
 ### Style file
 
@@ -108,7 +131,7 @@ explicitly confirmed post-merge content is correct).
 
 ## Step 3 — Apply clang-format
 
-From the Emu repo root, with clang-format **18.1.8** on `PATH`, run exactly:
+From the Emu repo root, with clang-format **21.1.8** on `PATH`, run exactly:
 
 ```bash
 find Source unit_test \( -name '*.cpp' -o -name '*.h' -o -name '*.H' \) | xargs clang-format -i -style=file
@@ -119,7 +142,8 @@ Notes:
 * Use this Linux-compatible `find` form (`\( \)` with `-o`). Debraj found that
   some escaped-parenthesis variants fail on macOS's default regex; prefer this
   portable `-o` form on Linux as well for team consistency.
-* Format only `Source` and `unit_test` with extensions `.cpp`, `.h`, `.H`.
+* This selects the same `Source` and `unit_test` `.cpp`, `.h`, and `.H` files
+  the CI `find -regex` invocation formats.
 * Do not hand-edit formatting.
 
 ## Step 4 — Report (no commit)
@@ -147,7 +171,7 @@ In the Cursor chat:
 Show progress in chat when useful, for example:
 
 ```text
-clang-format is 18.1.8; .clang-format is present. Checking merge state next.
+clang-format is 21.1.8; .clang-format is present. Checking merge state next.
 ```
 
 ```text
@@ -155,13 +179,14 @@ Not mid-merge; branch is N commits ahead of development. Applying clang-format.
 ```
 
 ```text
-Formatting done. Evolve.cpp has a large formatting-only churn — worth a skim before commit. Nothing was committed.
+Formatting done. FlavoredNeutrinoContainerInit.cpp has a large formatting-only churn — worth a skim before commit. Nothing was committed.
 ```
 
 ## Checklist
 
 ```text
-- [ ] clang-format --version is exactly 18.1.8
+- [ ] clang-format --version is exactly 21.1.8
+- [ ] which clang-format is not /usr/bin/clang-format
 - [ ] .clang-format exists at repo root
 - [ ] Not mid-merge / mid-rebase (or user confirmed post-merge content)
 - [ ] Ran the exact find | xargs clang-format -i -style=file command
